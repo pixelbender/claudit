@@ -199,6 +199,87 @@ func texts(raw json.RawMessage) []string {
 	return out
 }
 
+// Call is a completed tool call from a saved conversation.
+type Call struct {
+	Name   string
+	Input  map[string]any
+	Output string    // the result's text
+	Error  bool      // the result is an error
+	at     time.Time // result time, used to merge main and subagent transcripts
+}
+
+// Calls reads completed calls from main and its subagents in result order. Subagent
+// TodoWrite lists are private; their shared Task tools belong to the session.
+func Calls(dir, id string, names ...string) ([]Call, error) {
+	data, err := os.ReadFile(filepath.Join(dir, id+".jsonl"))
+	if err != nil {
+		return nil, err
+	}
+	out := readCalls(data, false, names)
+	paths, err := filepath.Glob(filepath.Join(dir, id, "subagents", "agent-*.jsonl"))
+	if err != nil {
+		return nil, err
+	}
+	for _, path := range paths {
+		data, err := os.ReadFile(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, readCalls(data, true, names)...)
+	}
+	slices.SortStableFunc(out, func(a, b Call) int { return a.at.Compare(b.at) })
+	return out, nil
+}
+
+func readCalls(data []byte, subagent bool, names []string) []Call {
+	calls := map[string]Call{} // waiting for their results, by id
+	var out []Call
+	for line := range bytes.Lines(data) {
+		var r struct {
+			Type      string    `json:"type"`
+			At        time.Time `json:"timestamp"`
+			Sidechain bool      `json:"isSidechain"`
+			Message   struct {
+				Content json.RawMessage `json:"content"`
+			} `json:"message"`
+		}
+		if json.Unmarshal(line, &r) != nil {
+			continue
+		}
+		var blocks []struct {
+			Type      string          `json:"type"`
+			ID        string          `json:"id"`
+			Name      string          `json:"name"`
+			Input     map[string]any  `json:"input"`
+			ToolUseID string          `json:"tool_use_id"`
+			Content   json.RawMessage `json:"content"`
+			IsError   bool            `json:"is_error"`
+		}
+		if json.Unmarshal(r.Message.Content, &blocks) != nil { // a plain string: a prompt
+			continue
+		}
+		for _, b := range blocks {
+			switch {
+			case r.Type == "assistant" && b.Type == "tool_use" && slices.Contains(names, b.Name):
+				if b.Name == "TodoWrite" && (subagent || r.Sidechain) {
+					continue
+				}
+				calls[b.ID] = Call{Name: b.Name, Input: b.Input}
+			case r.Type == "user" && b.Type == "tool_result":
+				if c, ok := calls[b.ToolUseID]; ok {
+					delete(calls, b.ToolUseID)
+					c.Output, c.Error, c.at = strings.Join(texts(b.Content), "\n"), b.IsError, r.At
+					out = append(out, c)
+				}
+			}
+		}
+	}
+	return out
+}
+
 // noise are the tags the CLI wraps around what it puts in the user's turn by itself.
 var noise = []string{"<task-notification>", "<system-reminder>", "<local-command-caveat>", "<ide_opened_file>", "<ide_selection>"}
 
