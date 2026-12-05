@@ -47,6 +47,9 @@ type wheelBurst struct {
 // next frame and cost no frame of their own.
 func Filter(tm tea.Model, msg tea.Msg) tea.Msg {
 	m, ok := tm.(*Model)
+	if _, report := msg.(terminalReportMsg); ok && report {
+		return tea.RawMsg{Msg: m.terminalReport()}
+	}
 	w, wheel := msg.(tea.MouseWheelMsg)
 	if !ok || !wheel || !m.burst.on || wheelNotch(w) == 0 {
 		return msg

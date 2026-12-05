@@ -46,7 +46,9 @@ func (m *Model) View() tea.View {
 	v.AltScreen = true
 	v.ReportFocus = true // for Away
 	v.MouseMode = tea.MouseModeCellMotion
-	v.WindowTitle, v.ProgressBar = drawTitle(m.Status, m.Status.State == "waiting for you", m.unseen, m.sessionName(), m.project())
+	v.WindowTitle = drawTitle(m.Status, m.waitingKind() != "", m.unseen, m.sessionName(), m.project())
+	v.ProgramStatus = m.programStatus()
+	v.ProgressBar = terminalProgress(v.ProgramStatus.State)
 	w, h := m.Width, m.Height
 	m.zones, m.sel.text = nil, ""
 	if m.tooSmall() {
@@ -273,22 +275,17 @@ func drawSelection(c *lipgloss.Canvas, s selection, lit color.Color, out float64
 	return strings.Join(rows, "\n")
 }
 
-// drawTitle is the terminal's title and tab progress: a mark for what claude does, the
-// conversation's name, else "claudit", and the project. A still dot and a spinning bar while
-// claude or its agents work (the bar turns by itself: the title is not written at every frame),
-// "?" and a warning bar while a question waits for the user, "✗" once claude has exited, and what
-// a turn that ended while the user was away left until they come back: "✓" for one that went
-// well, "!" for one that failed, or leaves an alert in the status line.
-func drawTitle(st Status, asking bool, unseen, name, project string) (string, *tea.ProgressBar) {
+// drawTitle names the conversation and project, with a mark for work, a question, exit,
+// or a turn that finished while the user was away. Native terminal indicators are separate.
+func drawTitle(st Status, asking bool, unseen, name, project string) string {
 	var mark string
-	var bar *tea.ProgressBar
 	switch {
 	case asking:
-		mark, bar = "?", tea.NewProgressBar(tea.ProgressBarWarning, 100)
+		mark = "?"
 	case st.State == "exited":
 		mark = titleExited
 	case st.Busy || st.Agents > 0:
-		mark, bar = titleBusy, tea.NewProgressBar(tea.ProgressBarIndeterminate, 0)
+		mark = titleBusy
 	case unseen != "":
 		mark = unseen
 		if st.Alert {
@@ -302,7 +299,7 @@ func drawTitle(st Status, asking bool, unseen, name, project string) (string, *t
 	if mark != "" {
 		title = mark + " " + title
 	}
-	return title, bar
+	return title
 }
 
 // drawNotice posts text as a desktop notification (OSC 9: iTerm2, WezTerm, Ghostty), without a bell.

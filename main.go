@@ -75,6 +75,7 @@ func run(args []string) error {
 		})
 	}()
 	final, err := p.Run()
+	fmt.Fprint(os.Stdout, ui.ResetTerminalStatus())
 
 	// Kill claude before exiting: the session closes Events once the process is reaped. The
 	// timeout covers a grandchild that keeps claude's output pipes open.
