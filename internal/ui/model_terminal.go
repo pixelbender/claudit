@@ -19,13 +19,14 @@ func (m *Model) programStatus() *tea.ProgramStatus {
 		if m.exitReport != "" {
 			p.State, p.Message = tea.ProgramStateError, "Error"
 		}
-	case m.Status.State == "waiting for you":
+	case m.waitingKind() != "":
 		p.State, p.Message = tea.ProgramStateBlocked, "Waiting for input"
-		switch m.Popup.(type) {
-		case *PermissionPopup:
-			p.Kind, p.Message = tea.ProgramStatusKindPermission, "Waiting for permission"
-		case *QuestionPopup:
-			p.Kind, p.Message = tea.ProgramStatusKindQuestion, "Waiting for answer"
+		p.Kind = m.waitingKind()
+		switch p.Kind {
+		case tea.ProgramStatusKindPermission:
+			p.Message = "Waiting for permission"
+		case tea.ProgramStatusKindQuestion:
+			p.Message = "Waiting for answer"
 		}
 	case m.Status.Busy || m.Status.Agents > 0 || m.bangRun != nil || m.Status.State == "starting":
 		p.State, p.Message = tea.ProgramStateWorking, "Working"
@@ -35,6 +36,27 @@ func (m *Model) programStatus() *tea.ProgramStatus {
 		p.State, p.Message = tea.ProgramStateDone, "Done"
 	}
 	return p
+}
+
+func (m *Model) waitingKind() tea.ProgramStatusKind {
+	kind := func(p Popup) tea.ProgramStatusKind {
+		switch p.(type) {
+		case *PermissionPopup:
+			return tea.ProgramStatusKindPermission
+		case *QuestionPopup:
+			return tea.ProgramStatusKindQuestion
+		}
+		return ""
+	}
+	if k := kind(m.Popup); k != "" {
+		return k
+	}
+	for _, p := range m.queue {
+		if k := kind(p); k != "" {
+			return k
+		}
+	}
+	return ""
 }
 
 func terminalProgress(state tea.ProgramState) *tea.ProgressBar {
@@ -81,12 +103,22 @@ func (m *Model) reportTerminal() tea.Cmd {
 		return nil
 	}
 	m.terminalLast, m.terminalAt = seq, m.Now
+	return func() tea.Msg { return terminalReportMsg{} }
+}
+
+// Filter resolves this marker to the current state on the event loop, immediately before
+// Bubble Tea writes it. Commands may finish out of order; captured escape strings can go stale.
+type terminalReportMsg struct{}
+
+func (m *Model) terminalReport() string {
+	p := m.programStatus()
+	seq := iTermStatus(p)
 	if bar := terminalProgress(p.State); bar != nil {
 		seq += fmt.Sprintf("\x1b]9;4;%d;%d\x07", bar.State, bar.Value)
 	} else {
 		seq += ansi.ResetProgressBar
 	}
-	return tea.Raw(seq)
+	return seq
 }
 
 // ResetTerminalStatus clears native state when the TUI gives the terminal back to the shell.

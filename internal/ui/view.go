@@ -46,7 +46,7 @@ func (m *Model) View() tea.View {
 	v.AltScreen = true
 	v.ReportFocus = true // for Away
 	v.MouseMode = tea.MouseModeCellMotion
-	v.WindowTitle = drawTitle(m.Status, m.Status.State == "waiting for you", m.unseen, m.sessionName(), m.project())
+	v.WindowTitle = drawTitle(m.Status, m.waitingKind() != "", m.unseen, m.sessionName(), m.project())
 	v.ProgramStatus = m.programStatus()
 	v.ProgressBar = terminalProgress(v.ProgramStatus.State)
 	w, h := m.Width, m.Height

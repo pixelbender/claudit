@@ -72,7 +72,7 @@ func TestITermStatusRefreshAndClear(t *testing.T) {
 		if cmd == nil {
 			t.Fatal("missing terminal report")
 		}
-		return cmd().(tea.RawMsg).Msg.(string)
+		return Filter(m, cmd()).(tea.RawMsg).Msg.(string)
 	}
 	seq := read(m.reportTerminal())
 	if !strings.Contains(seq, "status=Working;") || !strings.Contains(seq, "\x1b]9;4;3;0\x07") {
@@ -104,5 +104,46 @@ func TestTerminalStatusOwnPicker(t *testing.T) {
 	m.Popup = &ResumePopup{}
 	if p := m.View().ProgramStatus; p == nil || p.State != tea.ProgramStateIdle {
 		t.Fatalf("a user-opened picker is not a request from the agent: %+v", p)
+	}
+}
+
+func TestTerminalStatusKeepsOutstandingRequest(t *testing.T) {
+	m, _ := modelTitleNew(t)
+	modelResumeSubmit(m, "Work")
+	modelEvents(m, protocol.PermissionRequest{RequestID: "p1", ToolName: "Bash", Input: map[string]any{"command": "ls"}})
+	modelEvents(m, protocol.Result{}) // main finishes while a worker still needs permission
+	if p := m.View().ProgramStatus; p.State != tea.ProgramStateBlocked || p.Kind != tea.ProgramStatusKindPermission {
+		t.Fatalf("outstanding permission was hidden: %+v", p)
+	}
+	if title := modelTitle(m); !strings.HasPrefix(title, "? ") {
+		t.Fatalf("request missing from title: %q", title)
+	}
+	m.queue, m.Popup = []Popup{m.Popup}, &ResumePopup{}
+	if p := m.View().ProgramStatus; p.State != tea.ProgramStateBlocked {
+		t.Fatalf("queued request hidden: %+v", p)
+	}
+}
+
+func TestITermStatusLateCommandUsesCurrentState(t *testing.T) {
+	m, _ := modelTitleNew(t)
+	m.iterm, m.Status.Busy = true, true
+	working := m.reportTerminal()
+	m.Status.Busy, m.Status.Alert = false, true
+	failed := m.reportTerminal()
+	for _, cmd := range []tea.Cmd{failed, working} { // commands may complete out of order
+		seq := Filter(m, cmd()).(tea.RawMsg).Msg.(string)
+		if !strings.Contains(seq, "status=Error;") || strings.Contains(seq, "status=Working;") {
+			t.Fatalf("stale report: %q", seq)
+		}
+	}
+}
+
+func TestTerminalStatusResumeClearsOldFailure(t *testing.T) {
+	m, _ := modelResumeNew(t)
+	m.Status.Alert, m.unseen = true, titleFailed
+	modelResumeSubmit(m, "/resume a1")
+	modelEvents(m, protocol.Init{SessionID: "a1", Model: "m"})
+	if m.Status.Alert || m.unseen != "" || m.View().ProgramStatus.State == tea.ProgramStateError {
+		t.Fatalf("resumed healthy session kept old failure: %+v, unseen %q", m.Status, m.unseen)
 	}
 }
