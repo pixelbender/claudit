@@ -26,6 +26,7 @@ func modelNew(t *testing.T, replay bool) (*Model, *[]protocol.Outbound) {
 	t.Helper()
 	sent := new([]protocol.Outbound)
 	m := New(func(o protocol.Outbound) { *sent = append(*sent, o) }, t.TempDir(), replay)
+	m.iterm = false // terminal protocol output is tested separately
 	m.Now = modelT0
 	modelAt(m, 0)
 	return m, sent

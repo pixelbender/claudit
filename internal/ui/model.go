@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"fmt"
 	"maps"
+	"os"
 	"regexp"
 	"slices"
 	"strconv"
@@ -47,14 +48,17 @@ type Model struct {
 	ShowHelp   bool          // F1: the key reference over everything
 	Wrap       bool          // the editor wraps long lines (alt+z)
 
-	Suggest    []protocol.Command // slash commands completing the prompt, shown above it
-	SuggestSel int                // highlighted one
-	Away       bool               // the terminal lost the focus: what needs the user is announced
-	unseen     string             // a turn ended while Away: its mark (titleDone, titleFailed) in the title until the user comes back
-	named      string             // the name the conversation was given, by /rename or before it was resumed
-	naming     string             // the name a /rename on its way asks for, shown until claude says which it took
-	renameTurn bool               // the turn runs /rename: claude's reply tells the name it took
-	StartModel string             // the model claude starts with as args or settings name it ("opus"), shown until a turn tells
+	Suggest      []protocol.Command // slash commands completing the prompt, shown above it
+	SuggestSel   int                // highlighted one
+	Away         bool               // the terminal lost the focus: what needs the user is announced
+	unseen       string             // a turn ended while Away: its mark (titleDone, titleFailed) in the title until the user comes back
+	iterm        bool               // iTerm supports session status and expiring progress indicators
+	terminalLast string
+	terminalAt   time.Time
+	named        string // the name the conversation was given, by /rename or before it was resumed
+	naming       string // the name a /rename on its way asks for, shown until claude says which it took
+	renameTurn   bool   // the turn runs /rename: claude's reply tells the name it took
+	StartModel   string // the model claude starts with as args or settings name it ("opus"), shown until a turn tells
 
 	chatMax    int               // largest useful ChatScroll, written by View
 	chatLines  chatCache         // drawn chat entries, kept by View
@@ -235,6 +239,7 @@ func New(send func(protocol.Outbound), cwd string, replay bool) *Model {
 		Now:    time.Now(),
 		send:   send,
 		clock:  time.Now,
+		iterm:  os.Getenv("TERM_PROGRAM") == "iTerm.app" || os.Getenv("LC_TERMINAL") == "iTerm2",
 		crew:   newCrew(),
 
 		known:     map[string]bool{},
@@ -250,7 +255,7 @@ func New(send func(protocol.Outbound), cwd string, replay bool) *Model {
 }
 
 func (m *Model) Init() tea.Cmd {
-	return m.nextTick()
+	return tea.Batch(m.nextTick(), m.reportTerminal())
 }
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -342,7 +347,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.notice = ""
 	}
-	return m, cmd
+	return m, tea.Batch(cmd, m.reportTerminal())
 }
 
 type tickMsg time.Time
@@ -568,7 +573,7 @@ func (m *Model) handleEvent(ev protocol.Event) {
 		case m.Status.Busy:
 			m.notice = "claude is done"
 		}
-		if m.Away && m.Status.Busy {
+		if m.Away && m.Status.Busy && !interrupted {
 			m.unseen = titleDone
 			if ev.IsError && !interrupted {
 				m.unseen = titleFailed
@@ -587,8 +592,8 @@ func (m *Model) handleEvent(ev protocol.Event) {
 			m.windows = map[string]int{}
 		}
 		maps.Copy(m.windows, ev.ContextWindows)
-		if ev.IsError && !interrupted && strings.TrimSpace(ev.Text) != "" {
-			m.failure = cmp.Or(m.failure, failureState(ev.Text))
+		if ev.IsError && !interrupted {
+			m.failure = cmp.Or(m.failure, failureState(ev.Text), "error")
 		}
 		if m.failure != "" { // what went wrong stays in the status until claude goes on
 			m.Status.State, m.Status.Alert, m.failure = m.failure, true, ""
