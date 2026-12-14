@@ -21,10 +21,15 @@ func editorPane(st *ide.State, cam *ide.Agent, o Options, w, h int) []string {
 	tab := shownTab(st, cam)
 	var body []string
 	head := ""
-	if tab == nil {
+	switch {
+	case tab == nil:
 		body = splash(iw, ih)
-	} else {
+	case tab.Picture:
+		body = o.Pictures.Draw(tab.Path, iw, ih)
+	default:
 		body = editorBody(st, cam, tab, o, iw, ih)
+	}
+	if tab != nil {
 		head = " " + title(st, cam, func(room int) string { return shortPath(tab.Path, st.Root, room) }, iw-3) + " "
 	}
 	return frame(w, h, theme.Border, head, body)

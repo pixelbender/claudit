@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/pixelbender/claudit/internal/ide"
+	"github.com/pixelbender/claudit/internal/picture"
 )
 
 // Pace of the simulated developer, before catch-up.
@@ -172,12 +173,18 @@ func pageLines(out string) []ide.PageLine {
 	return page[:min(len(page), maxPage)]
 }
 
-// read opens the file and scans it from line start; an unreadable file waits for the tool output.
+// read opens the file and scans it from line start; a picture opens as one, an unreadable file
+// waits for the tool output.
 func (s *Sim) read(sc *scene, f file, start, limit int) {
+	if picture.Is(f.path) && isFile(f.path) {
+		s.walk(sc, f.path)
+		s.look(sc, f.path)
+		return
+	}
 	if !f.ok {
 		sc.score = scoreLook
 		sc.await(func(r result) {
-			// A picture, a PDF or a notebook comes back without numbered lines: nothing to show.
+			// A PDF or a notebook comes back without numbered lines: nothing to show.
 			if text := numbered(r.out); !r.isErr && text != "" {
 				s.show(sc, f.path, text, start, limit)
 			}
@@ -211,6 +218,12 @@ func (s *Sim) show(sc *scene, path, text string, start, limit int) {
 	sc.paced(n, scanStep, scanStep, readCap, func(_, j int) {
 		sc.caret().Pos = sc.buf.Clamp(ide.Pos{Line: start + j - 1, Col: math.MaxInt})
 	})
+}
+
+// look opens the picture at path in the editor: no text, no caret to sweep.
+func (s *Sim) look(sc *scene, path string) {
+	sc.score = scoreLook
+	sc.add(click, func() { s.enter(sc, path, "").Picture = true })
 }
 
 // edit replaces old with repl: travel to it, select it, delete it, type the new text.
@@ -390,7 +403,7 @@ func (s *Sim) open(sc *scene, path, text string) {
 func (s *Sim) enter(sc *scene, path, text string) *ide.Tab {
 	a := sc.l.a
 	t := s.st.Open(path, text)
-	t.Hex = false // an agent works on text
+	t.Hex, t.Picture = false, false // an agent works on text
 	if a.File != path {
 		if o := s.st.FindTab(a.File); o != nil {
 			delete(o.Buf.Carets, a.Key)

@@ -29,11 +29,11 @@ func (m *Model) quitPopupKey(p *QuitPopup, k tea.KeyPressMsg) tea.Cmd {
 		p.Scroll += 10
 	case "enter":
 		if p.Exit {
-			return tea.Quit
+			return m.quit()
 		}
 		m.cancelQuit()
 	case "y":
-		return tea.Quit
+		return m.quit()
 	case "n", "esc":
 		m.cancelQuit()
 	}

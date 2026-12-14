@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/pixelbender/claudit/internal/ide"
+	"github.com/pixelbender/claudit/internal/picture"
 )
 
 // Panel is what the left column shows.
@@ -24,6 +25,8 @@ type Options struct {
 	Wrap    bool      // the editor wraps long lines instead of scrolling sideways
 	Scroll  Scroll    // how far the user scrolled the panes away from their agents
 	Terms   TermCache // wrapped row counts shared by rendering and mouse handling
+	// Pictures draws picture files and keeps what the terminal has of them; nil: captions alone.
+	Pictures *picture.Cache
 }
 
 // AgentRows lists the keys of the selectable rows of the agents panel, top to bottom.

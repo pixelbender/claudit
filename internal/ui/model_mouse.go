@@ -56,6 +56,12 @@ func Filter(tm tea.Model, msg tea.Msg) tea.Msg {
 	if _, report := msg.(terminalReportMsg); ok && report {
 		return tea.RawMsg{Msg: m.terminalReport()}
 	}
+	if _, pics := msg.(picturesMsg); ok && pics {
+		if seq := m.pictures.Drain(); seq != "" {
+			return tea.RawMsg{Msg: seq}
+		}
+		return nil
+	}
 	w, wheel := msg.(tea.MouseWheelMsg)
 	if !ok || !wheel || !m.burst.on || wheelNotch(w) == 0 {
 		return msg
@@ -276,7 +282,7 @@ func (m *Model) clickPopup(p Popup, at int) tea.Cmd {
 	switch p := p.(type) {
 	case *QuitPopup:
 		if at == 1 {
-			return tea.Quit
+			return m.quit()
 		}
 		m.cancelQuit()
 	case *QuestionPopup:

@@ -117,6 +117,12 @@ func snapshot(path string) (string, bool) {
 	return headLines(fileText(string(data)), maxLines), true
 }
 
+// isFile reports whether path is a regular file.
+func isFile(path string) bool {
+	fi, err := os.Stat(path)
+	return err == nil && fi.Mode().IsRegular()
+}
+
 // hexBytes is how much of a binary file the editor shows: 4096 rows of a hex dump.
 const hexBytes = 64 << 10
 

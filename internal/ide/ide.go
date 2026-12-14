@@ -90,10 +90,11 @@ type TreeRow struct {
 
 // Tab is an open file.
 type Tab struct {
-	Path  string // absolute
-	Title string
-	Buf   Buffer
-	Hex   bool // Buf is a hex dump of a binary file the user viewed: no language to colour
+	Path    string // absolute
+	Title   string
+	Buf     Buffer
+	Hex     bool // Buf is a hex dump of a binary file the user viewed: no language to colour
+	Picture bool // a picture file: the editor draws the picture, Buf is empty
 }
 
 // Buffer is the text of an open file, as shown: lines never contain "\t" (tabs become 4 spaces) or "\r".

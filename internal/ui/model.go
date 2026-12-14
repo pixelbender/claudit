@@ -16,10 +16,12 @@ import (
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
+	uv "github.com/charmbracelet/ultraviolet"
 
 	"github.com/pixelbender/claudit/internal/history"
 	"github.com/pixelbender/claudit/internal/ide"
 	"github.com/pixelbender/claudit/internal/ideview"
+	"github.com/pixelbender/claudit/internal/picture"
 	"github.com/pixelbender/claudit/internal/protocol"
 	"github.com/pixelbender/claudit/internal/sessions"
 	"github.com/pixelbender/claudit/internal/sim"
@@ -69,6 +71,7 @@ type Model struct {
 	noteAt     time.Time         // when it was said; zero for none
 	scroll     ideview.Scroll    // how far the wheel scrolled the IDE's panes; View forgets those it no longer draws
 	termCache  ideview.TermCache // wrapped row counts for the visible terminals
+	pictures   *picture.Cache    // picture files the editor shows, and what the terminal has of them
 	burst      wheelBurst        // the wheel events Filter held back since the last frame of a scroll
 	inspection *inspection       // the IDE the user is reading during the interaction cooldown
 	ideHeight  int               // IDE height in the last frame before the task list took its rows; -1 before the first frame
@@ -258,6 +261,7 @@ func New(send func(protocol.Outbound), cwd string, replay bool) *Model {
 		known:     map[string]bool{},
 		scroll:    ideview.Scroll{},
 		termCache: ideview.TermCache{},
+		pictures:  picture.New(),
 		attached:  map[string]attachment{},
 		queueAt:   -1,
 		ideHeight: -1,
@@ -268,7 +272,7 @@ func New(send func(protocol.Outbound), cwd string, replay bool) *Model {
 }
 
 func (m *Model) Init() tea.Cmd {
-	return tea.Batch(m.nextTick(), m.reportTerminal())
+	return tea.Batch(m.nextTick(), m.reportTerminal(), askPictures(os.Getenv))
 }
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -280,6 +284,15 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.sel = selection{}
 		}
 		m.Width, m.Height = msg.Width, msg.Height
+		if m.pictures.Kitty() { // a new font size comes with a new size
+			cmd = tea.Raw(picture.AskCell)
+		}
+	case tea.ColorProfileMsg:
+		m.pictures.SetProfile(msg.Profile)
+	case uv.KittyGraphicsEvent:
+		m.pictures.Answer(msg.Options.ID, string(msg.Payload))
+	case uv.CellSizeEvent:
+		m.pictures.SetCell(msg.Width, msg.Height)
 	case tickMsg:
 		m.tick(time.Time(msg))
 		cmd = m.nextTick()
@@ -372,6 +385,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmd = tea.Batch(cmd, tea.Raw(drawNotice(m.notice)))
 		}
 		m.notice = ""
+	}
+	if m.pictures.Flush() { // after the frame that drew them, before the next; Filter writes them in order
+		cmd = tea.Batch(cmd, picturesCmd)
 	}
 	return m, tea.Batch(cmd, m.reportTerminal())
 }
@@ -783,6 +799,31 @@ const maxStderr = 6
 // ExitReport says why claude exited, when it failed while the UI ran; "" otherwise. claudit
 // prints it once the screen is gone.
 func (m *Model) ExitReport() string { return m.exitReport }
+
+// picturesMsg is a marker, as terminalReportMsg is: Filter resolves it, on the event loop, to the
+// picture sequences queued so far. Commands run in goroutines and finish in any order, so
+// sequences a command carried could reach the terminal out of the order of the frames: a deletion
+// before the image it deletes.
+type picturesMsg struct{}
+
+func picturesCmd() tea.Msg { return picturesMsg{} }
+
+// quit ends the program after the terminal has the deletion of its pictures, which has to come
+// before the alternate screen is left: there it would hit the images of the main screen.
+func (m *Model) quit() tea.Cmd {
+	if m.pictures.Close() {
+		return tea.Sequence(picturesCmd, tea.Quit)
+	}
+	return tea.Quit
+}
+
+// askPictures asks the terminal whether it draws pictures, when env says it may.
+func askPictures(getenv func(string) string) tea.Cmd {
+	if !picture.Possible(getenv) {
+		return nil
+	}
+	return tea.Raw(picture.Query())
+}
 
 // modeCycle is the order shift+tab walks the permission modes in, as in Claude Code.
 var modeCycle = []string{"default", "acceptEdits", "plan", "auto"}

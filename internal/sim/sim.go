@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/pixelbender/claudit/internal/ide"
+	"github.com/pixelbender/claudit/internal/picture"
 )
 
 // Sim plays tool calls on an ide.State as time advances through Tick: every agent has a lane that
@@ -80,20 +81,24 @@ func (s *Sim) SetRoot(root string) {
 }
 
 // View shows the file at path alone in the right column, as on disk now, as the user clicked it
-// in the explorer: until an agent's next tool call plays or the camera is pinned. A binary file
-// shows as a hex dump of its head. It reports false for a file it cannot read.
+// in the explorer: until an agent's next tool call plays or the camera is pinned. A picture
+// shows as a picture, another binary file as a hex dump of its head. It reports false for a file
+// it cannot read.
 func (s *Sim) View(path string) bool {
-	text, ok := snapshot(path)
-	hex := false
-	if !ok {
-		if text, ok = hexDump(path); !ok {
-			return false
+	var text string
+	hex, pic := false, picture.Is(path) && isFile(path)
+	if !pic {
+		var ok bool
+		if text, ok = snapshot(path); !ok {
+			if text, ok = hexDump(path); !ok {
+				return false
+			}
+			hex = true
 		}
-		hex = true
 	}
 	if t := s.st.Open(path, text); !t.Buf.Modified { // unless an agent is typing in it
 		patch(&t.Buf, text)
-		t.Hex = hex
+		t.Hex, t.Picture = hex, pic
 	}
 	s.st.Viewed = path
 	return true

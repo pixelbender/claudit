@@ -122,7 +122,7 @@ func TextAt(st *ide.State, o Options, width, height, x, y int) image.Rectangle {
 		x0, w, y0, y1 = t.Min.X+2, textWidth(iw), t.Min.Y+1, t.Max.Y-1
 		if c.pane == ide.Editor {
 			tab := shownTab(st, c.agent)
-			if tab == nil {
+			if tab == nil || tab.Picture {
 				return image.Rectangle{}
 			}
 			_, _, tw := editorText(tab, c.agent, iw)

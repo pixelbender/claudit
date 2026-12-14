@@ -131,7 +131,7 @@ func (m *Model) ctrlC() tea.Cmd {
 	case m.Popup == nil && m.canInterrupt():
 		m.interrupt()
 	case m.Status.State == "exited":
-		return tea.Quit
+		return m.quit()
 	default:
 		return m.quitTwice("ctrl+c")
 	}
@@ -148,7 +148,7 @@ func (m *Model) quitTwice(key string) tea.Cmd {
 			m.Popup = &QuitPopup{Tasks: m.tasks}
 			return nil
 		}
-		return tea.Quit
+		return m.quit()
 	}
 	m.quitAt, m.quitKey = now, key
 	return nil

@@ -624,15 +624,15 @@ func TestRead(t *testing.T) {
 		}
 	})
 
-	// A picture comes back as an image block, which carries no text: the editor cannot show it.
+	// A picture comes back as an image block, which carries no text: the editor shows the file.
 	t.Run("picture", func(t *testing.T) {
 		s, root := setup(t, map[string]string{"picture.png": "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"})
 		path := filepath.Join(root, "picture.png")
 		s.ToolUse("main", "r", "Read", map[string]any{"file_path": path})
 		s.ToolResult("r", "", false)
 		play(s, t0, 5*time.Second, nil)
-		if s.Busy() || len(s.State().Tabs) != 0 {
-			t.Fatalf("busy %v, %d tabs: a picture opens nothing", s.Busy(), len(s.State().Tabs))
+		if s.Busy() || len(s.State().Tabs) != 1 || !tab(t, s, path).Picture {
+			t.Fatalf("busy %v, %d tabs: a picture opens as one", s.Busy(), len(s.State().Tabs))
 		}
 	})
 }
@@ -1048,5 +1048,40 @@ func TestHold(t *testing.T) {
 	s.ToolResult("b1", "", true)
 	if play(s, t0, time.Second, nil); s.Busy() || len(mainAgent(s).Term.Lines) != 0 {
 		t.Fatalf("busy %v, terminal %v", s.Busy(), mainAgent(s).Term.Lines)
+	}
+}
+
+// A picture an agent reads, or the user clicks, opens as a picture: no text, no hex dump.
+func TestPictureTab(t *testing.T) {
+	s, root := setup(t, map[string]string{"a.png": "\x89PNG\r\n\x1a\n\x00"})
+	pic := filepath.Join(root, "a.png")
+	s.ToolUse("main", "r", "Read", map[string]any{"file_path": pic})
+	play(s, t0, 5*time.Second, nil)
+	if tb := tab(t, s, pic); !tb.Picture || tb.Hex || tb.Buf.Text() != "" || mainAgent(s).File != pic || mainAgent(s).Focus != ide.Editor {
+		t.Fatalf("read: tab %+v, agent file %q", tb, mainAgent(s).File)
+	}
+	s.ToolUse("main", "w", "Write", map[string]any{"file_path": pic, "content": "text"})
+	play(s, t0.Add(5*time.Second), 5*time.Second, nil)
+	if tab(t, s, pic).Picture {
+		t.Fatal("an agent writing text into it left it a picture")
+	}
+
+	s2, root2 := setup(t, map[string]string{"a.png": "\x89PNG\r\n\x1a\n\x00", "b.bin": "x\x00y"})
+	pic, bin := filepath.Join(root2, "a.png"), filepath.Join(root2, "b.bin")
+	st := s2.State()
+	if !s2.View(pic) || st.Viewed != pic || !st.FindTab(pic).Picture || st.FindTab(pic).Hex {
+		t.Fatalf("viewed: tab %+v", st.FindTab(pic))
+	}
+	if !s2.View(bin) || st.FindTab(bin).Picture || !st.FindTab(bin).Hex {
+		t.Fatalf("binary: tab %+v", st.FindTab(bin))
+	}
+	if s2.View(filepath.Join(root2, "gone.png")) {
+		t.Fatal("a missing picture shown")
+	}
+	s2.ToolUse("main", "g", "Read", map[string]any{"file_path": filepath.Join(root2, "gone.png")})
+	s2.ToolResult("g", "File does not exist.", true)
+	play(s2, t0, 5*time.Second, nil)
+	if st.FindTab(filepath.Join(root2, "gone.png")) != nil {
+		t.Fatal("a missing picture opened")
 	}
 }

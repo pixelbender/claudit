@@ -51,6 +51,7 @@ func (m *Model) View() tea.View {
 	v.ProgressBar = terminalProgress(v.ProgramStatus.State)
 	w, h := m.Width, m.Height
 	m.zones, m.sel.text, m.chatView = nil, "", chatView{}
+	m.pictures.Frame()
 	if m.tooSmall() {
 		m.onDrag = nil
 		v.SetContent(drawTooSmall(w, h))
@@ -90,7 +91,7 @@ func (m *Model) View() tea.View {
 	if m.Panel == ideview.Agents {
 		hints = slices.Insert(slices.Clone(hints), 1, drawHintTab)
 	}
-	o := ideview.Options{Panel: m.Panel, Focused: m.PanelFocus, Sel: m.PanelSel, Now: m.Now, Busy: m.Status.Busy, Wrap: m.Wrap, Scroll: m.scroll, Terms: m.termCache}
+	o := ideview.Options{Panel: m.Panel, Focused: m.PanelFocus, Sel: m.PanelSel, Now: m.Now, Busy: m.Status.Busy, Wrap: m.Wrap, Scroll: m.scroll, Terms: m.termCache, Pictures: m.pictures}
 	if m.inspection != nil {
 		o.Now, o.Busy = m.inspection.frame, m.inspection.busy
 	}

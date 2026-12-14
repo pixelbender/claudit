@@ -79,7 +79,7 @@ func (m *Model) slashCommand(text, cmd string) (done bool, run tea.Cmd) {
 	args := strings.TrimSpace(strings.TrimPrefix(text, "/"+cmd))
 	switch {
 	case cmd == "exit" || cmd == "quit":
-		return true, tea.Quit
+		return true, m.quit()
 	case cmd == "help":
 		m.ShowHelp = true
 	case cmd == "resume":
