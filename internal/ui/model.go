@@ -137,6 +137,8 @@ type Model struct {
 	bangSaid []string // the ! commands run since the last prompt, as claude is to see them with the next
 
 	todo todo // main's task list, shown above the prompt
+
+	paths *pathCheck // finds the project's files and folders the chat names
 }
 
 type EntryKind int
@@ -262,6 +264,7 @@ func New(send func(protocol.Outbound), cwd string, replay bool) *Model {
 		queueAt:   -1,
 		ideHeight: -1,
 	}
+	m.paths = newPathCheck(func() string { return m.Sim.State().Root })
 	m.addCommands(nil)
 	m.sync()
 	return m
@@ -308,6 +311,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.pasted(msg)
 	case bangDoneMsg:
 		m.bangDone(msg)
+	case pathsSeenMsg:
+		m.paths.answer(msg)
 	case tea.KeyPressMsg:
 		m.interact()
 		cmd = m.handleKey(msg)
@@ -367,6 +372,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.unseen = ""
 	}
 	m.sync()
+	cmd = tea.Batch(cmd, m.paths.ask()) // the paths the last frame asked for
 	if m.notice != "" {
 		if m.Away {
 			cmd = tea.Batch(cmd, tea.Raw(drawNotice(m.notice)))

@@ -193,9 +193,11 @@ func (m *Model) clickIDE(key string) tea.Cmd {
 	return nil
 }
 
-// clickChat acts on release unless the press starts a selection: it opens a paste,
-// inserts a suggested command, or shows where a Bash call ran. The keys return to the prompt.
-func (m *Model) clickChat(call, bang string, paste func(), block *chatBlock, box image.Rectangle, o ideview.Options, w, h int) tea.Cmd {
+// clickChat acts on release unless the press starts a selection: it opens a paste, inserts a
+// suggested command, copies a block of code, opens a file of the project the chat names, or shows
+// where a Bash call ran. A path in a paste, a command or a block is a part of it. The keys return
+// to the prompt.
+func (m *Model) clickChat(call, bang string, paste func(), path *pathTarget, block *chatBlock, box image.Rectangle, o ideview.Options, w, h int) tea.Cmd {
 	refocus := m.PanelFocus
 	m.PanelFocus = false
 	m.onRelease = nil
@@ -207,6 +209,9 @@ func (m *Model) clickChat(call, bang string, paste func(), block *chatBlock, box
 	case block != nil && !refocus:
 		b := *block
 		m.onRelease = func() { m.copyBlock(b, box) }
+	case path != nil && block == nil:
+		t := *path
+		m.onRelease = func() { m.openPath(t) }
 	case call != "" && h > 0:
 		m.onRelease = func() { m.showCall(call, o, w, h) }
 	}

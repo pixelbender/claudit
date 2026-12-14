@@ -54,10 +54,13 @@ func (m *Model) pinView(key string) {
 	}
 }
 
-func (m *Model) viewFile(path string) {
-	if m.Sim.View(path) {
-		m.refreshInspection()
+// viewFile shows the file at path in the file view; false when it cannot be read.
+func (m *Model) viewFile(path string) bool {
+	if !m.Sim.View(path) {
+		return false
 	}
+	m.refreshInspection()
+	return true
 }
 
 func (m *Model) refreshInspection() {

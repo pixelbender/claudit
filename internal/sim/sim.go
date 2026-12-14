@@ -99,6 +99,10 @@ func (s *Sim) View(path string) bool {
 	return true
 }
 
+// Reveal unfolds the explorer down to the file at path, as the user asked for it from the chat. An
+// agent's next step there unfolds what it needs again.
+func (s *Sim) Reveal(path string) { s.st.Reveal(path) }
+
 // Toggle folds or unfolds a directory in the explorer, as the user clicked it. An agent's next
 // step there unfolds what it needs again.
 func (s *Sim) Toggle(path string) { s.st.Toggle(path) }

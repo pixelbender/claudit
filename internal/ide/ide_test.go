@@ -190,6 +190,24 @@ func TestToggle(t *testing.T) {
 	}
 }
 
+func TestHidden(t *testing.T) {
+	for _, name := range []string{".git", "node_modules", ".DS_Store"} {
+		if !Hidden(name) {
+			t.Errorf("%q is shown", name)
+		}
+	}
+	if Hidden("src") || Hidden(".github") {
+		t.Error("a name the explorer lists is hidden")
+	}
+	root := t.TempDir()
+	mkTree(t, root, ".git/HEAD", "src/a.go")
+	var st State
+	st.SetRoot(root)
+	if want := []string{"src"}; !slices.Equal(names(&st), want) {
+		t.Errorf("rows %q, want %q", names(&st), want)
+	}
+}
+
 func TestForget(t *testing.T) {
 	root := t.TempDir()
 	mkTree(t, root, "on/disk.go", "z.txt")

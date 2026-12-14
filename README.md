@@ -38,6 +38,11 @@ claudit
 
 Arguments go on to claude, so `claudit --model haiku` works too.
 
+A file of the project the chat names, `internal/ui/chat.go:590` among them, is underlined: a click
+opens it in the file view from its top, as a click in the explorer does. A folder, a path outside
+the project, a link that leads out of it, or a name the explorer hides is neither underlined nor
+looked at on disk.
+
 The rest you'll figure out.
 
 ## Build and test

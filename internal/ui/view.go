@@ -58,6 +58,7 @@ func (m *Model) View() tea.View {
 	}
 
 	entries := m.chatEntries()
+	m.chatLines.paths = m.paths // the paths its entries name underline
 	tasks := m.drawTodo(w, max(1, h/4))
 	in, cx, cy := renderInputRows(&m.Input, w-4, "Ask claude…", m.PanelFocus, inputMaxRows(h))
 	extra := len(in) - 1 // the rows the prompt takes past its one
@@ -78,6 +79,7 @@ func (m *Model) View() tea.View {
 	// keeps what it shows; it gives the rest, all of them on a screen too low for the IDE.
 	fromIDE := max(min(len(tasks), ideH-todoIDEKeep), len(tasks)-chatH, 0)
 	ideH, chatH = ideH-fromIDE, chatH-(len(tasks)-fromIDE)
+	m.paths.ideHidden(ideH == 0) // a path opens in the IDE: with none, none underlines
 	st := m.ideState()
 	var top string
 	hints := drawHintsPrompt
@@ -146,17 +148,21 @@ func (m *Model) View() tea.View {
 				call, bang := "", "" // a Bash call or a suggested command
 				var paste func()
 				var block *chatBlock
+				var path *pathTarget // an underlined file of the project: a click opens it
 				if r := shown[y]; r.entry >= 0 {
 					e := entries[r.entry]
 					if b, ok := m.chatBlockAt(r); ok {
 						block = &b
+					}
+					if t, ok := m.chatLines.pathAt(r, x-2); ok {
+						path = &t
 					}
 					call, bang = e.Call, drawBangAt(e, tw, r.line, x-2)
 					if p := m.chatLines.pasteAt(r.entry, r.line, x-2); p != "" { // a pasted text's: a click opens or closes it
 						paste = func() { m.togglePaste(r.entry, e, p) }
 					}
 				}
-				return m.clickChat(call, bang, paste, block, box, o, w, ideH)
+				return m.clickChat(call, bang, paste, path, block, box, o, w, ideH)
 			},
 			text: func(int, int) image.Rectangle { return image.Rect(4, 0, 2+tw, chatH) }})
 		if m.sel.block != "" && m.sel.out(m.Now) >= 1 { // the light is out: nothing to light again

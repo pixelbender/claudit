@@ -39,6 +39,8 @@ type chatCache struct {
 	lines   [][]string
 	code    [][]drawCodeBlock
 	hits    [][]pasteHit // where on its lines each entry's pasted texts are drawn
+	marks   []chatMarks  // the paths in each entry's lines
+	paths   *pathCheck   // finds them; nil underlines none
 }
 
 // pasteHit is where a pasted text of a prompt is drawn on line line of its entry: cells [x0, x1),
@@ -54,13 +56,14 @@ type chatRow struct{ entry, line int }
 // draw returns the lines of entry i, drawing it again only when it changed.
 func (c *chatCache) draw(i int, e ChatEntry, w int) []string {
 	if w != c.width {
-		*c = chatCache{width: w}
+		*c = chatCache{width: w, paths: c.paths}
 	}
 	for len(c.entries) <= i {
 		c.entries = append(c.entries, ChatEntry{Kind: -1}) // never equal to a real entry
 		c.lines = append(c.lines, nil)
 		c.hits = append(c.hits, nil)
 		c.code = append(c.code, nil)
+		c.marks = append(c.marks, chatMarks{})
 	}
 	if c.entries[i] != e {
 		c.entries[i] = e
@@ -70,7 +73,9 @@ func (c *chatCache) draw(i int, e ChatEntry, w int) []string {
 		} else {
 			c.lines[i], c.hits[i] = drawEntryHits(e, w)
 		}
+		c.marks[i] = chatMarks{raw: c.lines[i]}
 	}
+	c.lines[i] = c.paths.mark(e, &c.marks[i], c.lines[i])
 	return c.lines[i]
 }
 

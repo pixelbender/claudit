@@ -117,6 +117,7 @@ var drawHelpRows = [][2]string{
 	{"click", "what a Bash call does, in the conversation: where it ran, in the terminal"},
 	{"click", "a sent [Pasted text]: show the text in its place; click its first row to fold it"},
 	{"click code", "a block of code in claude's reply is copied as written"},
+	{"click a path", "an underlined file of the project, in the conversation, opens in the file view as from the explorer"},
 	{"", "Questions and permissions"},
 	{"y  n", "allow, deny (esc denies too); ↑/↓ pgup/pgdn scroll; or click"},
 	{"", "Camera"},

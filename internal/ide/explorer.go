@@ -14,6 +14,9 @@ var hidden = map[string]bool{
 	".DS_Store": true, ".idea": true, ".venv": true,
 }
 
+// Hidden reports whether the explorer never shows a file or folder of that name.
+func Hidden(name string) bool { return hidden[name] }
+
 // SetRoot points the explorer at root and lists its children.
 func (st *State) SetRoot(root string) {
 	st.Root = filepath.Clean(root)
