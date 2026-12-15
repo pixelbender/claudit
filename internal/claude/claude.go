@@ -43,19 +43,17 @@ var flags = []string{
 func Spawn(ctx context.Context, args []string) (*Session, error) {
 	events := make(chan protocol.Event, 64)
 	send := make(chan protocol.Outbound, 64)
-	env, done, err := claudeEnv()
+	env, err := claudeEnv()
 	if err != nil {
 		return nil, err
 	}
 	p, err := start(ctx, args, env, events)
 	if err != nil {
-		done()
 		return nil, err
 	}
 
 	go func() {
 		defer close(events)
-		defer done() // before events close: claude is gone for good
 		for {
 			select {
 			case o := <-send:
