@@ -14,8 +14,12 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	if mode := os.Getenv("CLAUDIT_TEST_HELPER"); mode != "" {
+	if mode := os.Getenv("CLAUDIT_TEST_HELPER"); mode != "" && filepath.Base(os.Args[0]) == claudeProgram {
 		os.Exit(runClaudeHelper(mode))
+	}
+	if handled, err := RunShellPrefix(os.Args[1:]); handled {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
 	os.Exit(m.Run())
 }

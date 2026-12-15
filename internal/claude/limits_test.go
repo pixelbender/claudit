@@ -1,9 +1,8 @@
 package claude
 
 import (
-	"errors"
-	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"runtime"
@@ -111,9 +110,108 @@ func TestDebugLimits(t *testing.T) {
 	}
 }
 
+func TestShellPrefixSurvivesCleanup(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix shell prefix")
+	}
+	dir := t.TempDir()
+	tmp := filepath.Join(dir, "tmp")
+	if err := os.Mkdir(tmp, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", tmp)
+	t.Setenv("HOME", dir)
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(dir, "cache"))
+	t.Setenv("CLAUDE_CODE_SHELL_PREFIX", "")
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	env, err := claudeEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var prefix string
+	for _, kv := range env {
+		if v, ok := strings.CutPrefix(kv, "CLAUDE_CODE_SHELL_PREFIX="); ok {
+			prefix = v
+		}
+	}
+	for i := range 3 {
+		for _, path := range []string{tmp, cache} {
+			if err := os.RemoveAll(path); err != nil {
+				t.Fatal(err)
+			}
+		}
+		cmd := exec.CommandContext(t.Context(), prefix, `printf '%s\n' "${ANTHROPIC_LOG-unset}"`)
+		cmd.Env = env
+		if out, err := cmd.CombinedOutput(); err != nil || string(out) != "unset\n" {
+			t.Fatalf("shell after cleanup %d: %q, %v", i, out, err)
+		}
+	}
+}
+
+func TestShellPrefixDoesNotReachChildCommands(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix shell prefix")
+	}
+	t.Setenv("CLAUDE_CODE_SHELL_PREFIX", "")
+	env, err := claudeEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var prefix string
+	for _, kv := range env {
+		if v, ok := strings.CutPrefix(kv, "CLAUDE_CODE_SHELL_PREFIX="); ok {
+			prefix = v
+		}
+	}
+	cmd := exec.CommandContext(t.Context(), prefix, `printf '%s\n' "${ANTHROPIC_LOG-unset}" "${CLAUDE_CODE_SHELL_PREFIX-unset}" "${CLAUDIT_SHELL_PREFIX-unset}"`)
+	cmd.Env = env
+	if out, err := cmd.CombinedOutput(); err != nil || string(out) != "unset\nunset\nunset\n" {
+		t.Fatalf("wrapper environment leaked to child commands: %q, %v", out, err)
+	}
+}
+
+func TestShellPrefixKeepsInstallSymlink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix shell prefix")
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "installed 'shell'")
+	if err := os.Symlink(exe, link); err != nil {
+		t.Fatal(err)
+	}
+	args := os.Args
+	t.Cleanup(func() { os.Args = args })
+	os.Args = []string{link}
+	t.Setenv("CLAUDE_CODE_SHELL_PREFIX", "")
+	env, err := claudeEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var prefix string
+	for _, kv := range env {
+		if v, ok := strings.CutPrefix(kv, "CLAUDE_CODE_SHELL_PREFIX="); ok {
+			prefix = v
+		}
+	}
+	if prefix != link {
+		t.Fatalf("prefix %q bypasses the installation symlink %q", prefix, link)
+	}
+	cmd := exec.CommandContext(t.Context(), prefix, "printf ok")
+	cmd.Env = env
+	if out, err := cmd.CombinedOutput(); err != nil || string(out) != "ok" {
+		t.Fatalf("installed shell prefix: %q, %v", out, err)
+	}
+}
+
 // claude runs with ANTHROPIC_LOG=debug; the commands and hooks it runs through its shell prefix,
-// as it does ('prefix' 'script'), run without it, in a shell, their exit code theirs. The prefix
-// goes once claude is done; a prefix of the user's own stays theirs.
+// as it does ('prefix' 'script'), run without it, in a shell, their exit code theirs.
+// A prefix of the user's own stays theirs.
 func TestSpawnShellPrefix(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Unix shell prefix")
@@ -142,15 +240,17 @@ echo $? > "$FAKE_DIR/code"
 		if err != nil {
 			t.Fatal(err)
 		}
-		for range sess.Events { // closed once claude is done and the prefix gone
+		for range sess.Events {
 		}
 	}
 	run()
 	if read("self") != "debug" || read("child") != "unset\n/" || read("code") != "3" {
 		t.Errorf("claude saw %q; its command printed %q and exited %q", read("self"), read("child"), read("code"))
 	}
-	if _, err := os.Stat(read("prefix")); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("the prefix %q outlived claude: %v", read("prefix"), err)
+	cmd := exec.CommandContext(t.Context(), read("prefix"), "exit 0")
+	cmd.Env = append(os.Environ(), "CLAUDIT_SHELL_PREFIX=1")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("shell after session exit: %q, %v", out, err)
 	}
 	t.Setenv("CLAUDE_CODE_SHELL_PREFIX", "/opt/audit/wrap")
 	run()

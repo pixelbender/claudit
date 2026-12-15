@@ -33,6 +33,9 @@ func main() {
 }
 
 func run(args []string) error {
+	if handled, err := claude.RunShellPrefix(args); handled {
+		return err
+	}
 	// claude has no terminal of its own (see claude.start): a closed window reaches it through ctx.
 	ctx, cancel := signal.NotifyContext(context.Background(), terminalSignals...)
 	defer cancel()

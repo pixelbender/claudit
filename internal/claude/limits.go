@@ -2,6 +2,7 @@ package claude
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -17,46 +18,34 @@ import (
 // headers of every response on stdout, among the stream-json lines: claudit reads them there.
 //
 // What claude runs inherits its environment: a nested claude -p, a script or a server on the
-// Anthropic SDK would dump on its own stdout. claude runs its commands and hooks through
-// CLAUDE_CODE_SHELL_PREFIX, as '<prefix>' '<script>': claudit's prefix drops ANTHROPIC_LOG and
-// runs the script in the shell claude picks (CLAUDE_CODE_SHELL or SHELL when bash or zsh, else
-// zsh or bash). MCP servers do not go through it.
-
-// shellPrefix is the program claudit hands claude as its CLAUDE_CODE_SHELL_PREFIX.
-const shellPrefix = `#!/bin/sh
-unset ANTHROPIC_LOG
-for sh in "$CLAUDE_CODE_SHELL" "$SHELL"; do
-	case $sh in *bash*|*zsh*) [ -x "$sh" ] && exec "$sh" -c "$1" ;; esac
-done
-for sh in zsh bash; do
-	command -v "$sh" >/dev/null 2>&1 && exec "$sh" -c "$1"
-done
-exec /bin/sh -c "$1"
-`
+// Anthropic SDK would dump on its own stdout. CLAUDE_CODE_SHELL_PREFIX points back to this
+// executable: RunShellPrefix drops ANTHROPIC_LOG before running commands, hooks and MCP servers.
 
 // claudeEnv is the environment claude runs in: claudit's own, ANTHROPIC_LOG=debug, and the shell
-// prefix that keeps it from what claude runs, unless the user has a prefix of their own. done
-// removes the prefix once claude is gone for good.
-func claudeEnv() (env []string, done func(), err error) {
+// prefix that keeps it from what claude runs, unless the user has a prefix of their own.
+func claudeEnv() ([]string, error) {
 	if runtime.GOOS == "windows" {
 		// Respect Claude's native shell selection. Unix debug wrappers cannot be executed by
 		// PowerShell/CMD; Windows uses the protocol's standard rate_limit_event messages.
-		return os.Environ(), func() {}, nil
+		return os.Environ(), nil
 	}
-	env, done = append(os.Environ(), "ANTHROPIC_LOG=debug"), func() {}
+	env := append(os.Environ(), "ANTHROPIC_LOG=debug")
 	if os.Getenv("CLAUDE_CODE_SHELL_PREFIX") != "" {
-		return env, done, nil // theirs runs: what claude runs sees ANTHROPIC_LOG
+		return env, nil // theirs runs: what claude runs sees ANTHROPIC_LOG
 	}
-	dir, err := os.MkdirTemp("", "claudit-")
+	// Keep the invocation path, including a Homebrew symlink, across binary upgrades.
+	path, err := exec.LookPath(os.Args[0])
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	path := filepath.Join(dir, "shell")
-	if err := os.WriteFile(path, []byte(shellPrefix), 0o700); err != nil || strings.Contains(path, " -") { // claude would take " -…" for flags
-		os.RemoveAll(dir)
-		return env, done, err
+	path, err = filepath.Abs(path)
+	if err != nil {
+		return nil, err
 	}
-	return append(env, "CLAUDE_CODE_SHELL_PREFIX="+path), func() { os.RemoveAll(dir) }, nil
+	if strings.Contains(path, " -") { // claude would take " -…" for flags
+		return os.Environ(), nil
+	}
+	return append(env, "CLAUDE_CODE_SHELL_PREFIX="+path, "CLAUDIT_SHELL_PREFIX=1"), nil
 }
 
 // headerLine is one rate-limit header of such a dump, quoted as Bun or Node quote:
